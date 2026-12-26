@@ -1,0 +1,98 @@
+# motionsplat: design, dry runs and gates
+
+The shape and path come from one turn, with no earlier turn to compare.
+
+This is the claim to test; no gate is registered yet. The bars below are accepted by the owner as starting points and
+confirmed after each dry run. Diagram: [design.html](design.html).
+
+## Components
+
+| Part | Moving parts | State |
+| --- | --- | --- |
+| Fetch and check | `motion/data.py`: scans, geometry and brightness fixed from the still scan | built |
+| Core | `motion/search.py`: tries straight motions, keeps the one that best predicts held-back exposures | built |
+| Refine | `motion/model.py`: Gaussians and a free path | built |
+| Score | `motion/__main__.py`: picture score, ray error, path against the motor record | built |
+| Scale | 3D cone beam, several parts, turning parts | planned |
+| Trust | error bars, refusal when the motion is not visible | planned |
+| Product | one command, mesh per part, time slider, report | planned |
+
+## Gaussian machinery
+
+The usual splatting renderer sorts opaque blobs front to back. Here contributions add up along a line, so each blob's
+effect has a formula and nothing is sampled along rays. PyTorch supplies gradients.
+
+|  | Moving parts, now | Moving parts, planned |
+| --- | --- | --- |
+| Blob | round 2D blob, amount | 3D ellipsoid, amount |
+| Adds up as | column along the ray | same, projected to the detector plane |
+| Motion | shared 6-point path for the moving group | rotation and path per part, soft part labels |
+| Count | 1,600, fixed | split where error stays high, drop empty ones |
+| Start | drawn from the motion search's pixel images | same |
+
+For moving parts the search does most of the work today: held-back ray error is 0.032 before the Gaussians and 0.031 to
+0.033 after on one turn, 0.048 to 0.044 on eight turns, and slightly worse on the still object (0.029 to 0.033). M1
+and M2 therefore also report the pixel version, so the Gaussians have to earn their place.
+
+## Dry runs (`runs/*.json`)
+
+| Moving parts | Picture score | Held-back ray error (no motion) | Path error, middle 80% / whole |
+|---|---|---|---|
+| One turn, seed 0 / 1 | 22.4 / 22.4 dB | 0.031 / 0.033 (0.210) | 0.15 / 0.15 px; 0.99 / 0.96 px |
+| Eight turns | 22.4 dB | 0.044 (0.244) | 0.29 / 0.45 px |
+| Control: object that never moves | 25.6 dB | 0.033 (0.032) | no motion reported, correct |
+
+- Published on the same scans (arXiv 2406.01299): 17.39 dB for one turn, 23.91 dB for eight turns. We copied the
+  binning and frames; their brightness scaling and image grid are not fully stated, so M1 reruns their method.
+- One pixel is 1.19 mm. Path errors are after removing the constant offset between the two paths.
+- Our method assumes one rigid part and starts from straight motion. Theirs assumes neither.
+
+## Dry run and gate procedure
+
+Each gate runs in this order: tests, dry run, owner sets the bar, registration committed, one run, scripted verdict.
+A dry run on development data must give:
+1. Noise: three seeds, plus the interval on the same average the bar uses.
+2. Cost: time and peak memory on a slice, then scaled up. Kaggle runs first prove they match this computer.
+3. Proof the bar can fail: a control or today's version fails it.
+
+The 2D STEMPO scans are development data. The 2D one-turn scan is exactly row 36 of the 3D one-turn scan
+(checked), so the 3D file is new rays of the same motion, not a new motion. New motions come only from M3.
+
+| Gate | Question | Data | Proposed bar | Why it can fail |
+|---|---|---|---|---|
+| M1 one turn | Do we beat the published method, run by us? | Rows of the 3D one-turn scan away from row 36, same scoring for both | 2 dB or more ahead, mean of three seeds; still control reports no motion. Our copy of their method must first match 17.39 dB on the 2D scan; if not, INVALID, not FAIL | their method may do better in our scoring |
+| M2 3D | Does it hold in 3D? | Whole 3D one-turn scan (same motion as the 2D one); reference from the 3D still scan moved by the motor record | path within 1 px over the middle 80%; ray error within 1.25 times the still scan's | no 3D fit has been run |
+| M3 hard motion | Two parts, turning, changing speed? | Simulated scans with noise copied from real ones | every part's path within 1 px in 8 of 10 scenes | the search only tries one straight path |
+| M4 trust | Does it say so when it cannot see the motion? | Still objects and motion along the rays | no false motion in 20 simulated still scans and the real one; bad paths flagged in 9 of 10 | the ends of the scan are weakly seen today |
+
+A failed gate is recorded, not rerun.
+
+Lints checked: like is compared with like, same rays and same scoring (A4); units and geometry are fixed once
+and tested (A3, A23); logic sits in the packages (A6, A7, A8); cost is measured again at scale (A10); downloads fail
+loudly (A13); Kaggle proves parity first (A18); numbers here come
+from `runs/` (A25, A37); gated files are loaded before registration (A26); noise uses the bar's own average (A31).
+
+## Route to a finished product
+
+| Step | Moving parts |
+| --- | --- |
+| 1 | command that turns one 2D scan into shape and path |
+| 2 | 3D model, mesh and path in mm |
+| 3 | several parts; refuses scans it cannot solve |
+| 4 | time-slider viewer, report, public release |
+
+Steps are released by M1, then M2, then M3 and M4, then the owner.
+
+| If this fails | The product becomes |
+|---|---|
+| M1 | a working tool, with no claim to beat published methods |
+| M2 | a 2D slice tool |
+| M3 | a tool for one part moving roughly straight, stated up front |
+| M4 | no error bars shown; every result marked unverified |
+
+## Known limits
+- The kept-back exposures choose the motion and also score it, so the ray errors above are slightly flattering. Before
+  M1 the split becomes three-way: fit, choose, score.
+- The time and memory of the 3D moving-part fit are not measured; that is the first job of M2's dry run, and decides
+  whether Kaggle is needed.
+- The scans (STEMPO, Zenodo 8239013) are CC-BY 4.0.
