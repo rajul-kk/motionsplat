@@ -31,17 +31,17 @@ effect has a formula and nothing is sampled along rays. PyTorch supplies gradien
 | Count | 1,600, fixed | split where error stays high, drop empty ones |
 | Start | drawn from the motion search's pixel images | same |
 
-For moving parts the search does most of the work today: held-back ray error is 0.032 before the Gaussians and 0.031 to
-0.033 after on one turn, 0.048 to 0.044 on eight turns, and slightly worse on the still object (0.029 to 0.033). M1
+For moving parts the search does most of the work today: held-back ray error goes from 0.024 before the Gaussians to
+0.023 after on one turn, 0.041 to 0.036 on eight turns, and gets slightly worse on the still object (0.021 to 0.024). M1
 and M2 therefore also report the pixel version, so the Gaussians have to earn their place.
 
 ## Dry runs (`runs/*.json`)
 
 | Moving parts | Picture score | Held-back ray error (no motion) | Path error, middle 80% / whole |
 |---|---|---|---|
-| One turn, seed 0 / 1 | 22.4 / 22.4 dB | 0.031 / 0.033 (0.210) | 0.15 / 0.15 px; 0.99 / 0.96 px |
-| Eight turns | 22.4 dB | 0.044 (0.244) | 0.29 / 0.45 px |
-| Control: object that never moves | 25.6 dB | 0.033 (0.032) | no motion reported, correct |
+| One turn, seed 0 / 1 | 22.5 / 22.5 dB | 0.023 / 0.023 (0.209) | 0.18 / 0.17 px; 1.07 / 1.03 px |
+| Eight turns | 22.5 dB | 0.036 (0.242) | 0.29 / 0.45 px |
+| Control: object that never moves | 25.7 dB | 0.024 (0.022) | no motion reported, correct |
 
 - Published on the same scans (arXiv 2406.01299): 17.39 dB for one turn, 23.91 dB for eight turns. We copied the
   binning and frames; their brightness scaling and image grid are not fully stated, so M1 reruns their method.

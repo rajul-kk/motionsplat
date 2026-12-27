@@ -44,10 +44,11 @@ class Scene(torch.nn.Module):
     def rays(self, time, cos, sin):
         """Detector readings, one row per exposure."""
         xy, s = self.at(time), self.log_width.exp()
-        u = detector(xy[..., 0], xy[..., 1], cos[:, None], sin[:, None])
+        u, stretch = detector(xy[..., 0], xy[..., 1], cos[:, None], sin[:, None])
         cell = u.detach().round().long()[..., None] + torch.arange(-4, 5)
-        w = (softplus(self.raw_amp) * s * (2 * np.pi) ** .5)[None, :, None]
-        w = w * torch.exp(-(cell - u[..., None]) ** 2 / (2 * s[None, :, None] ** 2)) * ((cell >= 0) & (cell < N))
+        column = (softplus(self.raw_amp) * s * (2 * np.pi) ** .5)[None, :, None]
+        falloff = torch.exp(-((cell - u[..., None]) / (s * stretch)[..., None]) ** 2 / 2)
+        w = column * falloff * ((cell >= 0) & (cell < N))
         index = cell.clamp(0, N - 1) + N * torch.arange(len(time))[:, None, None]
         return torch.zeros(len(time) * N).index_add(0, index.ravel(), w.ravel()).view(-1, N)
 

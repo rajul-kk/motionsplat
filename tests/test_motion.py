@@ -17,15 +17,29 @@ def scan(shift, n=90):
     return (y + np.random.default_rng(0).normal(0, .1, len(y))).astype("f4").reshape(n, -1), angles
 
 
-def test_gaussian_rays_match_the_pixel_projector():
-    still, part = phantom()
-    m = model.Scene(still, part, (0, 24), 60, 0)
+def test_both_projectors_match_sums_along_each_ray():
+    """Blobs near the edge, where shadows differ most in size, against small steps from the source through each cell."""
+    x, y, width, angles = np.array([24., -5.]), np.array([3., -22.]), 1.3, np.radians([0., 50., 130., 260.])
+    blobs = lambda px, py: np.exp(-((px[..., None] - x) ** 2 + (py[..., None] - y) ** 2) / (2 * width ** 2)).sum(-1)
+    cell, step = np.arange(geometry.N) - geometry.CENTRE, np.arange(-60, 60, .25)
+    want = []
+    for t in angles:
+        source = geometry.SOURCE * np.array([np.sin(t), -np.cos(t)])
+        ray = cell[:, None] * np.array([np.cos(t), np.sin(t)]) - source
+        ray /= np.linalg.norm(ray, axis=1, keepdims=True)
+        along = source + (geometry.SOURCE + step)[:, None, None] * ray
+        want.append(blobs(along[..., 0], along[..., 1]).sum(0) * .25)
+    want = np.stack(want)
+
+    pixels = geometry.projector(angles) @ blobs(geometry.X, geometry.Y).ravel()
+    m = model.Scene(np.ones((geometry.N,) * 2), np.zeros((geometry.N,) * 2), (0, 0), 2, 0)
     with torch.no_grad():
-        m.log_width[:] = .6
-    angles, t = np.radians([0., 50., 130., 260.]), torch.tensor([0., .3, .6, 1.])
-    got = m.rays(t, *(torch.tensor(f(angles), dtype=torch.float32) for f in (np.cos, np.sin))).detach().numpy()
-    want = np.stack([geometry.projector(angles[i:i + 1]) @ m.image(t[i:i + 1]).detach().numpy().ravel() for i in range(4)])
-    assert np.linalg.norm(got - want) < .06 * np.linalg.norm(want)
+        m.xy[:], m.log_width[:] = torch.tensor(np.c_[x, y]), np.log(width)
+        m.raw_amp[:] = np.log(np.e - 1)
+    gaussians = m.rays(torch.zeros(4), *(torch.tensor(f(angles), dtype=torch.float32) for f in (np.cos, np.sin)))
+    for got, blur in (pixels.reshape(4, -1), .06), (gaussians.detach().numpy(), .005):
+        assert np.linalg.norm(got - want) < blur * np.linalg.norm(want)
+        assert np.allclose(got.sum(1), want.sum(1), rtol=.005)
 
 
 def test_true_motion_beats_wrong_and_no_motion():
