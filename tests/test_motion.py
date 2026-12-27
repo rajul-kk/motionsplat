@@ -1,8 +1,11 @@
-"""Checks on the rays, search and Gaussians, on made-up data: python -m pytest tests"""
+"""Checks on loading, rays, search, Gaussians and scores, on made-up data: python -m pytest tests"""
+import h5py
 import numpy as np
+import pytest
+import scipy.io
 import torch
 
-from motion import geometry, model, search
+from motion import data, geometry, model, score, search
 
 
 def phantom():
@@ -51,3 +54,37 @@ def test_true_motion_beats_wrong_and_no_motion():
 def test_still_object_gains_nothing_from_motion():
     rays, angles = scan((0, 0))
     assert min(search.error(s, rays, angles) for s in [(16, 0), (0, 24), (-24, 8)]) > .5 * search.error((0, 0), rays, angles)
+
+
+def test_loading_undoes_the_scanner_orientation_and_brightness(tmp_path, monkeypatch):
+    """A lopsided object scanned backwards, turned, mirrored and three times brighter, saved in the published layout."""
+    monkeypatch.setattr(data, "DIR", tmp_path)
+    still, part = phantom()
+    image, degrees = still + 2 * np.roll(part, 9, 0), np.arange(360.)
+    rays = 3 * (geometry.projector(np.pi / 2 - np.radians(degrees)) @ image[:, ::-1].ravel()).reshape(360, -1)
+    scipy.io.savemat(tmp_path / "gt.mat", {"objStatic": np.kron(image, np.ones((8, 8))),
+                                           "rowShiftInterp": 8 * degrees[None]})
+    scipy.io.savemat(tmp_path / "stempo_static_2d_b32.mat",
+                     {"CtData": {"sinogram": rays, "parameters": {"angles": degrees}}})
+    with h5py.File(tmp_path / "stempo_cont360_2d_b32.mat", "w") as f:
+        f["CtData/sinogram"], f["CtData/parameters/angles"] = rays.T, degrees[:, None]
+
+    got, angles, frames = data.load("static")
+    assert got.shape == (90, geometry.N) and frames.shape == (90, geometry.N, geometry.N)
+    assert np.allclose(got, rays[::4]) and np.allclose(frames.max(), 3 * image.max())
+    assert np.allclose(geometry.projector(angles) @ frames[0].ravel(), got.ravel(), atol=1e-3 * got.max())
+    for a, b in zip(data.moving_scan("cont360"), data.still_scan()):
+        assert np.allclose(a, b)
+    assert np.allclose(data.motor_path(), -degrees[::4])
+
+
+def test_scores_match_known_errors():
+    ref = np.stack([phantom()[0]] * 3)
+    assert score.score(ref + .1, ref)["psnr"] == pytest.approx(20, abs=1e-3)
+    assert score.score(ref + 1e-4, ref)["ssim"] == pytest.approx(1, abs=1e-3) and score.score(1 - ref, ref)["ssim"] < .5
+
+    motor = np.linspace(0, 50, 90)
+    path = np.c_[np.full(90, 7.), motor - 3]
+    assert score.path_error(path, motor) == pytest.approx(dict(middle=0, whole=0), abs=1e-9)
+    path[-1, 1] += 9
+    assert score.path_error(path, motor) == pytest.approx(dict(middle=0, whole=9 * (89 / 90 ** 2) ** .5), abs=1e-9)

@@ -1,7 +1,7 @@
-numpy
-scipy
-torch
-h5py
-requests
-scikit-image
-pytest
+numpy==2.2.6
+scipy==1.15.3
+torch==2.10.0
+h5py==3.14.0
+requests==2.34.2
+scikit-image==0.25.2
+pytest==9.0.2
