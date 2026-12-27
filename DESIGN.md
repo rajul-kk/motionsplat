@@ -9,10 +9,11 @@ confirmed after each dry run. Diagram: [design.html](design.html).
 
 | Part | Moving parts | State |
 | --- | --- | --- |
-| Fetch and check | `motion/data.py`: scans, geometry and brightness fixed from the still scan | built |
+| Fetch and check | `motion/data.py`: scans, exposure split, orientation and brightness fixed from the still scan | built |
+| Geometry | `motion/geometry.py`: where a shadow lands on the detector; shared by the search and the Gaussians | built |
 | Core | `motion/search.py`: tries straight motions, keeps the one that best predicts held-back exposures | built |
 | Refine | `motion/model.py`: Gaussians and a free path | built |
-| Score | `motion/__main__.py`: picture score, ray error, path against the motor record | built |
+| Score | `motion/score.py`: picture and path scores; the ray error comes from the search and the fit | built |
 | Scale | 3D cone beam, several parts, turning parts | planned |
 | Trust | error bars, refusal when the motion is not visible | planned |
 | Product | one command, mesh per part, time slider, report | planned |

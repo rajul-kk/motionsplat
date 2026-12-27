@@ -3,13 +3,15 @@
 For a candidate motion the still and moving images are a linear least-squares problem. The motion that best
 predicts exposures left out of the fit wins, so no reference image is needed.
 """
+import os
 from functools import partial
 from multiprocessing import Pool
 
 import numpy as np
 from scipy.sparse import hstack
 
-from .data import N, projector
+from .data import held_out
+from .geometry import N, projector
 
 
 def solve(a, y, steps, sparsity):
@@ -26,10 +28,6 @@ def solve(a, y, steps, sparsity):
         t_new = (1 + (1 + 4 * t * t) ** .5) / 2
         z, x, t = new + (t - 1) / t_new * (new - x), new, t_new
     return x
-
-
-def held_out(n):
-    return np.arange(4, n, 9)
 
 
 def fit_motion(shift, rays, angles, steps=60):
@@ -50,6 +48,7 @@ def error(shift, rays, angles):
 def search(rays, angles, reach=64, workers=3):
     """Coarse-to-fine search over straight motions; returns the shift, its error and the no-motion error."""
     f = partial(error, rays=rays, angles=angles)
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"  # else each worker reserves about 700 MB of buffers
     with Pool(workers) as pool:
         best = lambda c: min(zip(pool.map(f, c), c))
         grid = range(-reach, reach + 1, 8)

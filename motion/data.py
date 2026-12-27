@@ -5,15 +5,12 @@ import h5py
 import numpy as np
 import requests
 import scipy.io
-from scipy.sparse import csr_matrix
+
+from .geometry import N, projector
 
 URL = "https://zenodo.org/api/records/8239013/files/{}/content"
 DIR = Path(__file__).parents[1] / "data/stempo"
-N = 70                                     # detector cells, and image width in pixels
-CENTRE = (N - 1) / 2
-SOURCE = 410.66 / (32 * .05 / 1.34841475)  # source to rotation axis, in pixels
 FRAMES = np.arange(0, 360, 4)              # every fourth exposure, as in arXiv 2406.01299
-Y, X = np.mgrid[:N, :N] - CENTRE
 
 
 def fetch(name, remote=None):
@@ -24,26 +21,6 @@ def fetch(name, remote=None):
         DIR.mkdir(parents=True, exist_ok=True)
         path.write_bytes(r.content)
     return path
-
-
-def detector(x, y, cos, sin):
-    """Detector cell hit by the ray through (x, y)."""
-    return (x * cos + y * sin) * SOURCE / (SOURCE - x * sin + y * cos) + CENTRE
-
-
-def projector(angles, dx=0, dy=0):
-    """Sparse matrix from image to rays, with the image shifted by (dx, dy) pixels at each angle."""
-    n = len(angles)
-    rows, cols, vals = [], [], []
-    for i, (t, a, b) in enumerate(zip(angles, np.broadcast_to(dx, n), np.broadcast_to(dy, n))):
-        u = detector(X + a, Y + b, np.cos(t), np.sin(t)).ravel()
-        low = np.floor(u).astype(int)
-        for cell, weight in ((low, 1 - (u - low)), (low + 1, u - low)):
-            ok = (cell >= 0) & (cell < N)
-            rows.append(i * N + cell[ok])
-            cols.append(np.nonzero(ok)[0])
-            vals.append(weight[ok])
-    return csr_matrix((np.concatenate(vals).astype("f4"), (np.concatenate(rows), np.concatenate(cols))), (n * N, N * N))
 
 
 def still_scan():
@@ -60,6 +37,10 @@ def motor_path():
     """Recorded vertical position of the moving part, in image pixels; rows count downwards as the part moves up."""
     rows = scipy.io.loadmat(fetch("gt.mat", "stempo_ground_truth_2d_b4.mat"), variable_names=["rowShiftInterp"])
     return -rows["rowShiftInterp"][0].astype(float)[FRAMES] / 8
+
+
+def held_out(n):
+    return np.arange(4, n, 9)
 
 
 def load(name):

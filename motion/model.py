@@ -3,8 +3,8 @@ import numpy as np
 import torch
 from torch.nn.functional import softplus
 
-from .data import CENTRE, N, detector
-from .search import held_out
+from .data import held_out
+from .geometry import CENTRE, N, detector
 
 KNOTS = 6
 
