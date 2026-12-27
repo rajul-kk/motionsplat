@@ -13,6 +13,7 @@ confirmed after each dry run. Diagram: [design.html](design.html).
 | Geometry | `motion/geometry.py`: where a shadow lands on the detector; shared by the search and the Gaussians | built |
 | Core | `motion/search.py`: tries straight motions, keeps the one that best predicts the choosing exposures | built |
 | Refine | `motion/model.py`: Gaussians and a free path | built |
+| Rival | `motion/rival.py`: the published method we compare with, rebuilt from the paper | built |
 | Score | `motion/score.py`: picture and path scores; the ray error comes from the search and the fit | built |
 | Scale | 3D cone beam, several parts, turning parts | planned |
 | Trust | error bars, refusal when the motion is not visible | planned |
@@ -47,8 +48,18 @@ the first two groups.
 | Eight turns | 22.3 dB | 0.043 (0.241) | 0.35 / 0.48 px |
 | Control: object that never moves | 25.8 dB | 0.023 (0.025) | no motion reported, correct |
 
-- Published on the same scans (arXiv 2406.01299): 17.39 dB for one turn, 23.91 dB for eight turns. We copied the
-  binning and frames; their brightness scaling and image grid are not fully stated, so M1 reruns their method.
+The published method (arXiv 2406.01299), run by us on all 90 exposures, one seed, 10,000 passes:
+
+| Scan | Published | Our copy, best during training | Difference | Our copy, end of training |
+|---|---|---|---|---|
+| Eight turns | 23.91 dB | 24.43 dB | +0.52 dB | 23.30 dB |
+| One turn | 15.18 dB | 15.94 dB | +0.76 dB | 15.78 dB |
+
+- Both are within the 1 dB set by the owner. The paper reports the best score during training, which needs the
+  reference; ours is the best of 100 checks. On eight turns the copy scores above our 22.3 dB, on one turn well below.
+- The paper also reports 17.39 dB for one turn, raising the motion penalty by hand during training. That rule is not
+  fully specified, so that version is still to be tried.
+- We copied the binning, frames and image grid; their brightness scaling is not fully stated.
 - One pixel is 1.19 mm. Path errors are after removing the constant offset between the two paths.
 - Our method assumes one rigid part and starts from straight motion. Theirs assumes neither.
 
@@ -65,7 +76,7 @@ The 2D STEMPO scans are development data. The 2D one-turn scan is exactly row 36
 
 | Gate | Question | Data | Proposed bar | Why it can fail |
 |---|---|---|---|---|
-| M1 one turn | Do we beat the published method, run by us? | Rows of the 3D one-turn scan away from row 36, same scoring for both | 2 dB or more ahead, mean of three seeds; still control reports no motion. Our copy of their method must first match 17.39 dB on the 2D scan; if not, INVALID, not FAIL | their method may do better in our scoring |
+| M1 one turn | Do we beat the published method, run by us? | Rows of the 3D one-turn scan away from row 36, same scoring for both | 2 dB or more ahead, mean of three seeds; still control reports no motion. Their score is the best during training, of whichever of their versions scores highest. Our copy must match the paper's plain version within 1 dB on both 2D scans (it does, above); if not, INVALID, not FAIL | their method may do better in our scoring |
 | M2 3D | Does it hold in 3D? | Whole 3D one-turn scan (same motion as the 2D one); reference from the 3D still scan moved by the motor record | path within 1 px over the middle 80%; ray error within 1.25 times the still scan's | no 3D fit has been run |
 | M3 hard motion | Two parts, turning, changing speed? | Simulated scans with noise copied from real ones | every part's path within 1 px in 8 of 10 scenes | the search only tries one straight path |
 | M4 trust | Does it say so when it cannot see the motion? | Still objects and motion along the rays | no false motion in 20 simulated still scans and the real one; bad paths flagged in 9 of 10 | the ends of the scan are weakly seen today |
@@ -99,5 +110,5 @@ Steps are released by M1, then M2, then M3 and M4, then the owner.
 - Ten scoring exposures are few, so one can dominate: on eight turns the search's 0.072 comes mostly from the
   second-to-last exposure (about 0.21; the other nine are below 0.07).
 - The time and memory of the 3D moving-part fit are not measured; that is the first job of M2's dry run, and decides
-  whether Kaggle is needed.
+  whether it needs Kaggle. The published method does: about 7 hours a scan on a T4 GPU.
 - The scans (STEMPO, Zenodo 8239013) are CC-BY 4.0.

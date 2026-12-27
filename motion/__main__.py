@@ -1,6 +1,7 @@
-"""Dry run: python -m motion [cont360|seq8x45|static] [--seed 0] [--out runs/motion.json]
+"""Dry run: python -m motion [cont360|seq8x45|static] [--seed 0] [--rival] [--epochs 10000] [--out runs/motion.json]
 
 'static' is the control: an object that never moves, on which no motion should be reported.
+'--rival' runs the published method instead, on every exposure; it needs a GPU.
 """
 import argparse
 import json
@@ -14,19 +15,34 @@ from . import data, score, search
 MIN_GAIN = .5  # report motion only if it at least halves the error on the choosing exposures
 
 
+def save(out, result, **arrays):
+    """Write the scores as JSON and the pictures beside them."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, indent=1))
+    np.savez_compressed(out.with_suffix(".npz"), **arrays)
+    print(json.dumps(result, indent=1))
+
+
 def main():
     import torch  # here, because every search worker reloads this file
 
-    from . import model
+    from . import model, rival
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("scan", nargs="?", default="cont360", choices=["cont360", "seq8x45", "static"])
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path, default=Path("runs/motion.json"))
+    p.add_argument("--rival", action="store_true")
+    p.add_argument("--epochs", type=int, default=10000)
     a = p.parse_args()
     torch.set_num_threads(3)
     start = time.time()
     rays, angles, ref = data.load(a.scan)
+    if a.rival:
+        images, psnr = rival.fit(rays, angles, lambda x: score.score(x, ref)["psnr"], a.epochs, seed=a.seed)
+        return save(a.out, dict(scan=a.scan, seed=a.seed, epochs=a.epochs, rival=score.score(images, ref),
+                                best_psnr=max(psnr), psnr_every_100_epochs=psnr, seconds=round(time.time() - start)),
+                    frames=images, reference=ref)
     train, choose, final = data.split(len(rays))
     shift, err, err_still = search.search(rays, angles, train, choose)
     moving = err < MIN_GAIN * err_still
@@ -40,17 +56,14 @@ def main():
     m, ray_err = model.fit(rays, angles, train, final, s, part, shift, seed=a.seed)
     images = model.frames(m, len(ref))
     path = m.path(torch.linspace(0, 1, len(ref))).detach().numpy()
-    result = dict(scan=a.scan, seed=a.seed, motion_found=bool(moving), shift_px=[int(v) for v in shift],
-                  choosing_error=dict(no_motion=err_still, search=err),
-                  held_out_error=dict(no_motion=no_motion_err, search=pixel_err, gaussians=ray_err),
-                  ours=score.score(images, ref),
-                  path_error_px=score.path_error(path, data.motor_path()) if moving else None,
-                  path_px=(path - path[0])[[0, 22, 45, 67, 89]].round(1).tolist(),
-                  seconds=round(time.time() - start))
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.write_text(json.dumps(result, indent=1))
-    np.savez_compressed(a.out.with_suffix(".npz"), frames=images, reference=ref, path=path)
-    print(json.dumps(result, indent=1))
+    save(a.out, dict(scan=a.scan, seed=a.seed, motion_found=bool(moving), shift_px=[int(v) for v in shift],
+                     choosing_error=dict(no_motion=err_still, search=err),
+                     held_out_error=dict(no_motion=no_motion_err, search=pixel_err, gaussians=ray_err),
+                     ours=score.score(images, ref),
+                     path_error_px=score.path_error(path, data.motor_path()) if moving else None,
+                     path_px=(path - path[0])[[0, 22, 45, 67, 89]].round(1).tolist(),
+                     seconds=round(time.time() - start)),
+         frames=images, reference=ref, path=path)
 
 
 if __name__ == "__main__":

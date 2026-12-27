@@ -5,7 +5,9 @@ import pytest
 import scipy.io
 import torch
 
-from motion import data, geometry, model, score, search
+from motion import data, geometry, model, rival, score, search
+
+torch.set_num_threads(4)  # more is slower for arrays this small
 
 
 def phantom():
@@ -104,3 +106,18 @@ def test_scoring_exposures_reach_neither_the_fit_nor_the_choice():
                      model.frames(model.fit(r, angles, train, groups[2], *phantom(), (8, 24), k=50, steps=3)[0], 2)]
                     for r in (rays, spoilt))
     assert all(np.array_equal(a, b) for a, b in zip(clean, dirty))
+
+
+def test_rival_flow_error_is_zero_only_for_the_true_motion():
+    points = torch.rand(500, 3)
+    image = lambda p: torch.sin(3 * (p[:, 0] - .5 * p[:, 2])) + torch.cos(2 * (p[:, 1] + .8 * p[:, 2]))
+    moving = lambda x, y: lambda p: torch.tensor([[x, y]]).expand(len(p), 2)
+    assert rival.flow_error(image, moving(.5, -.8), points) < 1e-5 < .1 < rival.flow_error(image, moving(.5, .8), points)
+
+
+def test_rival_learns_shape_and_brightness_from_rays():
+    rays, angles = scan((0, 0), 15)
+    truth = sum(phantom())
+    frames, checks = rival.fit(rays, angles, lambda x: ((x - truth) ** 2).mean(), epochs=16, points=300, every=8)
+    assert len(checks) == 2 and checks[1] < checks[0] < .8 * (truth ** 2).mean()
+    assert frames.sum((1, 2)) == pytest.approx(truth.sum(), rel=.3)
