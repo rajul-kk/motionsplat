@@ -11,7 +11,7 @@ confirmed after each dry run. Diagram: [design.html](design.html).
 | --- | --- | --- |
 | Fetch and check | `motion/data.py`: scans, exposure split, orientation and brightness fixed from the still scan | built |
 | Geometry | `motion/geometry.py`: where a shadow lands on the detector; shared by the search and the Gaussians | built |
-| Core | `motion/search.py`: tries straight motions, keeps the one that best predicts held-back exposures | built |
+| Core | `motion/search.py`: tries straight motions, keeps the one that best predicts the choosing exposures | built |
 | Refine | `motion/model.py`: Gaussians and a free path | built |
 | Score | `motion/score.py`: picture and path scores; the ray error comes from the search and the fit | built |
 | Scale | 3D cone beam, several parts, turning parts | planned |
@@ -31,17 +31,21 @@ effect has a formula and nothing is sampled along rays. PyTorch supplies gradien
 | Count | 1,600, fixed | split where error stays high, drop empty ones |
 | Start | drawn from the motion search's pixel images | same |
 
-For moving parts the search does most of the work today: held-back ray error goes from 0.024 before the Gaussians to
-0.023 after on one turn, 0.041 to 0.036 on eight turns, and gets slightly worse on the still object (0.021 to 0.024). M1
-and M2 therefore also report the pixel version, so the Gaussians have to earn their place.
+On one turn the search does most of the work today: ray error goes from 0.026 before the Gaussians to 0.024 and 0.025
+after (two seeds), and from 0.025 to 0.023 on the still object. On eight turns the free path matters more, 0.072 to
+0.043: a straight path misses the last few exposures. M1 and M2 also report the pixel version, so the Gaussians have
+to earn their place.
 
 ## Dry runs (`runs/*.json`)
 
-| Moving parts | Picture score | Held-back ray error (no motion) | Path error, middle 80% / whole |
+Of the 90 exposures, 70 fit the images while the search runs, 10 choose the motion and 10 only score. The final fit uses
+the first two groups.
+
+| Moving parts | Picture score | Ray error on the scoring exposures (no motion) | Path error, middle 80% / whole |
 |---|---|---|---|
-| One turn, seed 0 / 1 | 22.5 / 22.5 dB | 0.023 / 0.023 (0.209) | 0.18 / 0.17 px; 1.07 / 1.03 px |
-| Eight turns | 22.5 dB | 0.036 (0.242) | 0.29 / 0.45 px |
-| Control: object that never moves | 25.7 dB | 0.024 (0.022) | no motion reported, correct |
+| One turn, seed 0 / 1 | 22.5 / 22.6 dB | 0.024 / 0.025 (0.209) | 0.16 / 0.16 px; 0.96 / 0.92 px |
+| Eight turns | 22.3 dB | 0.043 (0.241) | 0.35 / 0.48 px |
+| Control: object that never moves | 25.8 dB | 0.023 (0.025) | no motion reported, correct |
 
 - Published on the same scans (arXiv 2406.01299): 17.39 dB for one turn, 23.91 dB for eight turns. We copied the
   binning and frames; their brightness scaling and image grid are not fully stated, so M1 reruns their method.
@@ -92,8 +96,8 @@ Steps are released by M1, then M2, then M3 and M4, then the owner.
 | M4 | no error bars shown; every result marked unverified |
 
 ## Known limits
-- The kept-back exposures choose the motion and also score it, so the ray errors above are slightly flattering. Before
-  M1 the split becomes three-way: fit, choose, score.
+- Ten scoring exposures are few, so one can dominate: on eight turns the search's 0.072 comes mostly from the
+  second-to-last exposure (about 0.21; the other nine are below 0.07).
 - The time and memory of the 3D moving-part fit are not measured; that is the first job of M2's dry run, and decides
   whether Kaggle is needed.
 - The scans (STEMPO, Zenodo 8239013) are CC-BY 4.0.

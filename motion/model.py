@@ -3,7 +3,6 @@ import numpy as np
 import torch
 from torch.nn.functional import softplus
 
-from .data import held_out
 from .geometry import CENTRE, N, detector
 
 KNOTS = 6
@@ -53,11 +52,10 @@ class Scene(torch.nn.Module):
         return torch.zeros(len(time) * N).index_add(0, index.ravel(), w.ravel()).view(-1, N)
 
 
-def fit(rays, angles, still, moving, shift, k=1600, steps=400, batch=30, smooth=.012, seed=0):
-    """Fit the scene; returns it with its error on the held-out exposures."""
+def fit(rays, angles, train, test, still, moving, shift, k=1600, steps=400, batch=30, smooth=.012, seed=0):
+    """Fit the scene; returns it with its error on the test exposures."""
     torch.manual_seed(seed)
     rng, n = np.random.default_rng(seed + 1), len(angles)
-    train, test = np.setdiff1d(np.arange(n), held_out(n)), torch.tensor(held_out(n))
     y, t = torch.tensor(rays), torch.linspace(0, 1, n)
     cos, sin = (torch.tensor(f(angles), dtype=torch.float32) for f in (np.cos, np.sin))
     m = Scene(still, moving, shift, k, seed)
@@ -67,7 +65,7 @@ def fit(rays, angles, still, moving, shift, k=1600, steps=400, batch=30, smooth=
         j = torch.tensor(rng.choice(train, batch, replace=False))
         x = m.image(t[rng.integers(n)][None])
         rough = ((x[1:] - x[:-1]).abs().mean() + (x[:, 1:] - x[:, :-1]).abs().mean()) / x.detach().mean()
-        loss = ((m.rays(t[j], cos[j], sin[j]) - y[j]) ** 2).mean() / y.var() + smooth * rough
+        loss = ((m.rays(t[j], cos[j], sin[j]) - y[j]) ** 2).mean() / y[train].var() + smooth * rough
         opt.zero_grad()
         loss.backward()
         opt.step()

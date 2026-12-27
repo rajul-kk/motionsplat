@@ -10,7 +10,6 @@ from multiprocessing import Pool
 import numpy as np
 from scipy.sparse import hstack
 
-from .data import held_out
 from .geometry import N, projector
 
 
@@ -30,24 +29,24 @@ def solve(a, y, steps, sparsity):
     return x
 
 
-def fit_motion(shift, rays, angles, steps=60):
-    """Held-out ray error, still image and moving image if the part moves by shift (x, y) pixels over the scan."""
+def fit_motion(shift, rays, angles, train, test, steps=60):
+    """Ray error on the test exposures, still and moving image if the part moves by shift (x, y) pixels in all."""
     n = len(angles)
     time = np.linspace(-.5, .5, n)
     a = hstack([projector(angles), projector(angles, shift[0] * time, shift[1] * time)]).tocsr()
-    test = np.isin(np.repeat(np.arange(n), N), held_out(n))
-    y = rays.ravel()
-    x = solve(a[~test], y[~test], steps, .02 * y.max())
-    return float(np.linalg.norm(a[test] @ x - y[test]) / np.linalg.norm(y[test])), *x.reshape(2, N, N)
+    pick = lambda exposures: (a[(exposures[:, None] * N + np.arange(N)).ravel()], rays[exposures].ravel())
+    (a_fit, y_fit), (a_test, y_test) = pick(train), pick(test)
+    x = solve(a_fit, y_fit, steps, .02 * y_fit.max())
+    return float(np.linalg.norm(a_test @ x - y_test) / np.linalg.norm(y_test)), *x.reshape(2, N, N)
 
 
-def error(shift, rays, angles):
-    return fit_motion(shift, rays, angles)[0]
+def error(shift, rays, angles, train, test):
+    return fit_motion(shift, rays, angles, train, test)[0]
 
 
-def search(rays, angles, reach=64, workers=3):
+def search(rays, angles, train, test, reach=64, workers=3):
     """Coarse-to-fine search over straight motions; returns the shift, its error and the no-motion error."""
-    f = partial(error, rays=rays, angles=angles)
+    f = partial(error, rays=rays, angles=angles, train=train, test=test)
     os.environ["OPENBLAS_NUM_THREADS"] = "1"  # else each worker reserves about 700 MB of buffers
     with Pool(workers) as pool:
         best = lambda c: min(zip(pool.map(f, c), c))

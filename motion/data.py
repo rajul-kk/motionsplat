@@ -39,8 +39,10 @@ def motor_path():
     return -rows["rowShiftInterp"][0].astype(float)[FRAMES] / 8
 
 
-def held_out(n):
-    return np.arange(4, n, 9)
+def split(n):
+    """Exposures that fit the images, choose the motion and score the result; no exposure is in two groups."""
+    choose, final = np.arange(4, n, 9), np.arange(7, n, 9)
+    return np.setdiff1d(np.arange(n), np.r_[choose, final]), choose, final
 
 
 def load(name):

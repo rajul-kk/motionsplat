@@ -47,13 +47,14 @@ def test_both_projectors_match_sums_along_each_ray():
 
 def test_true_motion_beats_wrong_and_no_motion():
     rays, angles = scan((8, 24))
-    err = {s: search.error(s, rays, angles) for s in [(8, 24), (-8, -24), (0, 0), (8, 0), (0, 24)]}
+    err = {s: search.error(s, rays, angles, *data.split(90)[:2]) for s in [(8, 24), (-8, -24), (0, 0), (8, 0), (0, 24)]}
     assert min(err, key=err.get) == (8, 24) and err[8, 24] < .5 * err[0, 0]
 
 
 def test_still_object_gains_nothing_from_motion():
     rays, angles = scan((0, 0))
-    assert min(search.error(s, rays, angles) for s in [(16, 0), (0, 24), (-24, 8)]) > .5 * search.error((0, 0), rays, angles)
+    still = search.error((0, 0), rays, angles, *data.split(90)[:2])
+    assert min(search.error(s, rays, angles, *data.split(90)[:2]) for s in [(16, 0), (0, 24), (-24, 8)]) > .5 * still
 
 
 def test_loading_undoes_the_scanner_orientation_and_brightness(tmp_path, monkeypatch):
@@ -88,3 +89,18 @@ def test_scores_match_known_errors():
     assert score.path_error(path, motor) == pytest.approx(dict(middle=0, whole=0), abs=1e-9)
     path[-1, 1] += 9
     assert score.path_error(path, motor) == pytest.approx(dict(middle=0, whole=9 * (89 / 90 ** 2) ** .5), abs=1e-9)
+
+
+def test_scoring_exposures_reach_neither_the_fit_nor_the_choice():
+    groups = data.split(90)
+    assert sorted(np.concatenate(groups)) == list(range(90)) and [len(g) for g in groups] == [70, 10, 10]
+
+    rays, angles = scan((8, 24))
+    spoilt = rays.copy()
+    spoilt[groups[2]] = 1e3
+    train = np.r_[groups[0], groups[1]]
+    clean, dirty = ([search.error((8, 24), r, angles, *groups[:2]),
+                     *search.fit_motion((8, 24), r, angles, train, groups[2], 5)[1:],
+                     model.frames(model.fit(r, angles, train, groups[2], *phantom(), (8, 24), k=50, steps=3)[0], 2)]
+                    for r in (rays, spoilt))
+    assert all(np.array_equal(a, b) for a, b in zip(clean, dirty))

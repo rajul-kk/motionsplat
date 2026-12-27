@@ -11,7 +11,7 @@ import numpy as np
 
 from . import data, score, search
 
-MIN_GAIN = .5  # report motion only if it at least halves the held-out ray error
+MIN_GAIN = .5  # report motion only if it at least halves the error on the choosing exposures
 
 
 def main():
@@ -27,18 +27,22 @@ def main():
     torch.set_num_threads(3)
     start = time.time()
     rays, angles, ref = data.load(a.scan)
-    shift, err, err_still = search.search(rays, angles)
+    train, choose, final = data.split(len(rays))
+    shift, err, err_still = search.search(rays, angles, train, choose)
     moving = err < MIN_GAIN * err_still
     if not moving:
         shift = (0, 0)
-    _, s, part = search.fit_motion(shift, rays, angles, steps=200)
+    train = np.r_[train, choose]  # the motion is settled, so its exposures can help the final fit
+    pixel_err, s, part = search.fit_motion(shift, rays, angles, train, final, steps=200)
+    no_motion_err = search.fit_motion((0, 0), rays, angles, train, final, steps=200)[0]
     if not moving:
         s, part = s + part, 0 * part
-    m, ray_err = model.fit(rays, angles, s, part, shift, seed=a.seed)
+    m, ray_err = model.fit(rays, angles, train, final, s, part, shift, seed=a.seed)
     images = model.frames(m, len(ref))
     path = m.path(torch.linspace(0, 1, len(ref))).detach().numpy()
     result = dict(scan=a.scan, seed=a.seed, motion_found=bool(moving), shift_px=[int(v) for v in shift],
-                  held_out_error=dict(no_motion=err_still, search=err, gaussians=ray_err),
+                  choosing_error=dict(no_motion=err_still, search=err),
+                  held_out_error=dict(no_motion=no_motion_err, search=pixel_err, gaussians=ray_err),
                   ours=score.score(images, ref),
                   path_error_px=score.path_error(path, data.motor_path()) if moving else None,
                   path_px=(path - path[0])[[0, 22, 45, 67, 89]].round(1).tolist(),
