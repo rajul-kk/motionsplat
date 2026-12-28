@@ -48,17 +48,24 @@ the first two groups.
 | Eight turns | 22.3 dB | 0.043 (0.241) | 0.35 / 0.48 px |
 | Control: object that never moves | 25.8 dB | 0.023 (0.025) | no motion reported, correct |
 
-The published method (arXiv 2406.01299), run by us on all 90 exposures, one seed, 10,000 passes:
+The published method (arXiv 2406.01299), run by us on all 90 exposures, one seed. Plain rows: 10,000 passes; the
+other two: 8,000, because 10,000 do not fit one 12-hour Kaggle session.
 
 | Scan | Published | Our copy, best during training | Difference | Our copy, end of training |
 |---|---|---|---|---|
 | Eight turns | 23.91 dB | 24.43 dB | +0.52 dB | 23.30 dB |
 | One turn | 15.18 dB | 15.94 dB | +0.76 dB | 15.78 dB |
+| One turn, flow penalty raised | 17.39 dB | 15.66 dB | -1.73 dB | 15.43 dB |
+| One turn, same penalties never raised | not given | 14.72 dB | - | 12.02 dB |
 
-- Both are within the 1 dB set by the owner. The paper reports the best score during training, which needs the
-  reference; ours is the best of 100 checks. On eight turns the copy scores above our 22.3 dB, on one turn well below.
-- The paper also reports 17.39 dB for one turn, raising the motion penalty by hand during training. That rule is not
-  fully specified, so that version is still to be tried.
+- Both plain rows are within the 1 dB set by the owner. The paper reports the best score during training, which needs the
+  reference; ours is the best of one check every 100 passes. On eight turns the copy scores above our 22.3 dB, on one turn well below.
+- We did not reproduce the paper's 17.39 dB. The paper says only that the flow penalty goes from 0.001 to 0.01 when the
+  flow error increases. Ours goes up once, when the 50-pass average is 10% above its lowest since pass 167 (the paper
+  saw the rise after about 15,000 steps); that was after pass 432. Their rule, their training length and a single seed
+  may each explain the gap. Raising does help here: 0.95 dB at best, 3.4 dB at the end.
+- The plain version is therefore the best we have run on one turn, but only on one seed, so M1 runs both on its own data
+  and takes the higher. Any claim must also quote their 17.39 dB.
 - We copied the binning, frames and image grid; their brightness scaling is not fully stated.
 - One pixel is 1.19 mm. Path errors are after removing the constant offset between the two paths.
 - Our method assumes one rigid part and starts from straight motion. Theirs assumes neither.
@@ -110,5 +117,5 @@ Steps are released by M1, then M2, then M3 and M4, then the owner.
 - Ten scoring exposures are few, so one can dominate: on eight turns the search's 0.072 comes mostly from the
   second-to-last exposure (about 0.21; the other nine are below 0.07).
 - The time and memory of the 3D moving-part fit are not measured; that is the first job of M2's dry run, and decides
-  whether it needs Kaggle. The published method does: about 7 hours a scan on a T4 GPU.
+  whether it needs Kaggle. The published method does: 7 to 10 hours a scan on a T4 GPU.
 - The scans (STEMPO, Zenodo 8239013) are CC-BY 4.0.

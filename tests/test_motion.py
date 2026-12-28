@@ -108,16 +108,26 @@ def test_scoring_exposures_reach_neither_the_fit_nor_the_choice():
     assert all(np.array_equal(a, b) for a, b in zip(clean, dirty))
 
 
-def test_rival_flow_error_is_zero_only_for_the_true_motion():
+def test_rival_penalties_are_zero_only_for_the_true_motion_and_flat_fields():
     points = torch.rand(500, 3)
     image = lambda p: torch.sin(3 * (p[:, 0] - .5 * p[:, 2])) + torch.cos(2 * (p[:, 1] + .8 * p[:, 2]))
     moving = lambda x, y: lambda p: torch.tensor([[x, y]]).expand(len(p), 2)
-    assert rival.flow_error(image, moving(.5, -.8), points) < 1e-5 < .1 < rival.flow_error(image, moving(.5, .8), points)
+    flow = lambda y: rival.penalties(image, moving(.5, y), points, smooth=False)[0]
+    assert flow(-.8) < 1e-5 < .1 < flow(.8)
+    ramp = lambda p: p @ torch.tensor([[3., 0.], [4., 2.], [9., 9.]])
+    assert [float(x) for x in rival.penalties(lambda p: ramp(p)[:, :1], ramp, points)[1:]] == pytest.approx([5, 7])
+
+
+def test_flow_weight_is_raised_only_by_a_lasting_rise():
+    settled = [*np.linspace(0, 2, 100), *np.linspace(2, 1, 200)]
+    noisy = settled + [1.05, .95] * 100
+    assert not any(rival.rising(noisy[:k]) for k in range(1, len(noisy)))
+    assert rival.rising(noisy + [1.3] * 50)
 
 
 def test_rival_learns_shape_and_brightness_from_rays():
     rays, angles = scan((0, 0), 15)
     truth = sum(phantom())
-    frames, checks = rival.fit(rays, angles, lambda x: ((x - truth) ** 2).mean(), epochs=16, points=300, every=8)
+    frames, checks, *_ = rival.fit(rays, angles, lambda x: ((x - truth) ** 2).mean(), epochs=16, points=300, every=8)
     assert len(checks) == 2 and checks[1] < checks[0] < .8 * (truth ** 2).mean()
     assert frames.sum((1, 2)) == pytest.approx(truth.sum(), rel=.3)

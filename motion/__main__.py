@@ -1,7 +1,8 @@
 """Dry run: python -m motion [cont360|seq8x45|static] [--seed 0] [--rival] [--epochs 10000] [--out runs/motion.json]
 
 'static' is the control: an object that never moves, on which no motion should be reported.
-'--rival' runs the published method instead, on every exposure; it needs a GPU.
+'--rival' runs the published method instead, on every exposure; it needs a GPU. '--weights .001 .0001 .001 .01' is its
+one-turn version: image slope, motion slope, flow error, and what the last is raised to once the flow error rises.
 """
 import argparse
 import json
@@ -34,15 +35,20 @@ def main():
     p.add_argument("--out", type=Path, default=Path("runs/motion.json"))
     p.add_argument("--rival", action="store_true")
     p.add_argument("--epochs", type=int, default=10000)
+    p.add_argument("--weights", type=float, nargs="+", default=[0, 0, .01])
     a = p.parse_args()
+    if len(a.weights) not in (3, 4):
+        p.error("--weights takes three or four numbers")
     torch.set_num_threads(3)
     start = time.time()
     rays, angles, ref = data.load(a.scan)
     if a.rival:
-        images, psnr = rival.fit(rays, angles, lambda x: score.score(x, ref)["psnr"], a.epochs, seed=a.seed)
-        return save(a.out, dict(scan=a.scan, seed=a.seed, epochs=a.epochs, rival=score.score(images, ref),
+        images, psnr, flow, switch = rival.fit(rays, angles, lambda x: score.score(x, ref)["psnr"], a.epochs,
+                                               weights=a.weights[:3], raised=(a.weights[3:] or [None])[0], seed=a.seed)
+        return save(a.out, dict(scan=a.scan, seed=a.seed, epochs=a.epochs, weights=a.weights, raised_after_epoch=switch,
+                                rival=score.score(images, ref),
                                 best_psnr=max(psnr), psnr_every_100_epochs=psnr, seconds=round(time.time() - start)),
-                    frames=images, reference=ref)
+                    frames=images, reference=ref, flow_error=flow)
     train, choose, final = data.split(len(rays))
     shift, err, err_still = search.search(rays, angles, train, choose)
     moving = err < MIN_GAIN * err_still
