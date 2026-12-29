@@ -11,6 +11,7 @@ from .geometry import N, projector
 URL = "https://zenodo.org/api/records/8239013/files/{}/content"
 DIR = Path(__file__).parents[1] / "data/stempo"
 FRAMES = np.arange(0, 360, 4)              # every fourth exposure, as in arXiv 2406.01299
+ROW = 36                                   # the detector row STEMPO publishes as its 2D scans
 
 
 def fetch(name, remote=None):
@@ -23,14 +24,14 @@ def fetch(name, remote=None):
     return path
 
 
-def still_scan():
-    m = scipy.io.loadmat(fetch("stempo_static_2d_b32.mat"), simplify_cells=True)["CtData"]
-    return m["sinogram"].astype("f4"), np.radians(m["parameters"]["angles"].astype(float))
+def still_scan(row=ROW):
+    m = scipy.io.loadmat(fetch("stempo_static_3d_b32.mat"), simplify_cells=True)["CtData"]
+    return m["sinogram"][:, :, row].T.astype("f4"), np.radians(m["parameters"]["angles"].astype(float))
 
 
-def moving_scan(name):
-    with h5py.File(fetch(f"stempo_{name}_2d_b32.mat")) as f:
-        return np.array(f["CtData/sinogram"]).T.astype("f4"), np.radians(np.array(f["CtData/parameters/angles"]).ravel())
+def moving_scan(name, row=ROW):
+    with h5py.File(fetch(f"stempo_{name}_3d_b32.mat")) as f:
+        return f["CtData/sinogram"][row].astype("f4"), np.radians(np.array(f["CtData/parameters/angles"]).ravel())
 
 
 def motor_path():
@@ -45,14 +46,15 @@ def split(n):
     return np.setdiff1d(np.arange(n), np.r_[choose, final]), choose, final
 
 
-def load(name):
+def load(name, row=ROW):
     """Rays (90, N), angles and reference frames for 'cont360', 'seq8x45' or the control 'static'.
 
+    The published frames show row 36 but fit rows 28 to 40, where the object has the same cross-section.
     Orientation and intensity scale come from the still scan only, never from the moving one.
     """
     small = lambda a: a.astype("f4").reshape(N, 8, N, 8).mean((1, 3))
     gt = scipy.io.loadmat(fetch("gt.mat", "stempo_ground_truth_2d_b4.mat"), variable_names=["objStatic", "obj"])
-    still, (rays, angles) = small(gt["objStatic"]), still_scan()
+    still, (rays, angles) = small(gt["objStatic"]), still_scan(row)
     options = [(sign, turn, flip) for sign in (1, -1) for turn in range(4) for flip in (1, -1)]
     project = lambda sign, turn, flip, s=1: projector(sign * angles[::s] + np.pi / 2 * turn) @ still[:, ::flip].ravel()
     sign, turn, flip = max(options, key=lambda o: np.corrcoef(project(*o, 12), rays[::12].ravel())[0, 1])
@@ -61,6 +63,6 @@ def load(name):
     if name == "static":
         frames = np.repeat(still[None], len(FRAMES), 0)
     else:
-        rays, angles = moving_scan(name)
+        rays, angles = moving_scan(name, row)
         frames = np.stack([small(gt["obj"][..., i]) for i in FRAMES])
     return rays[FRAMES], (sign * angles + np.pi / 2 * turn)[FRAMES], frames[:, :, ::flip] * scale

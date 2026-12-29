@@ -60,23 +60,25 @@ def test_still_object_gains_nothing_from_motion():
 
 
 def test_loading_undoes_the_scanner_orientation_and_brightness(tmp_path, monkeypatch):
-    """A lopsided object scanned backwards, turned, mirrored and three times brighter, saved in the published layout."""
+    """A lopsided object scanned backwards, turned, mirrored and three times brighter, as one row of a 3D file."""
     monkeypatch.setattr(data, "DIR", tmp_path)
     still, part = phantom()
     image, degrees = still + 2 * np.roll(part, 9, 0), np.arange(360.)
     rays = 3 * (geometry.projector(np.pi / 2 - np.radians(degrees)) @ image[:, ::-1].ravel()).reshape(360, -1)
     scipy.io.savemat(tmp_path / "gt.mat", {"objStatic": np.kron(image, np.ones((8, 8))),
                                            "rowShiftInterp": 8 * degrees[None]})
-    scipy.io.savemat(tmp_path / "stempo_static_2d_b32.mat",
-                     {"CtData": {"sinogram": rays, "parameters": {"angles": degrees}}})
-    with h5py.File(tmp_path / "stempo_cont360_2d_b32.mat", "w") as f:
-        f["CtData/sinogram"], f["CtData/parameters/angles"] = rays.T, degrees[:, None]
+    volume = np.zeros((74, *rays.shape))
+    volume[30] = rays
+    scipy.io.savemat(tmp_path / "stempo_static_3d_b32.mat",
+                     {"CtData": {"sinogram": volume.T, "parameters": {"angles": degrees}}})
+    with h5py.File(tmp_path / "stempo_cont360_3d_b32.mat", "w") as f:
+        f["CtData/sinogram"], f["CtData/parameters/angles"] = volume, degrees[:, None]
 
-    got, angles, frames = data.load("static")
+    got, angles, frames = data.load("static", 30)
     assert got.shape == (90, geometry.N) and frames.shape == (90, geometry.N, geometry.N)
     assert np.allclose(got, rays[::4]) and np.allclose(frames.max(), 3 * image.max())
     assert np.allclose(geometry.projector(angles) @ frames[0].ravel(), got.ravel(), atol=1e-3 * got.max())
-    for a, b in zip(data.moving_scan("cont360"), data.still_scan()):
+    for a, b in zip(data.moving_scan("cont360", 30), data.still_scan(30)):
         assert np.allclose(a, b)
     assert np.allclose(data.motor_path(), -degrees[::4])
 

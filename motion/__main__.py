@@ -1,4 +1,4 @@
-"""Dry run: python -m motion [cont360|seq8x45|static] [--seed 0] [--rival] [--epochs 10000] [--out runs/motion.json]
+"""Dry run: python -m motion [cont360|seq8x45|static] [--row 36] [--seed 0] [--rival] [--epochs 10000] [--out FILE]
 
 'static' is the control: an object that never moves, on which no motion should be reported.
 '--rival' runs the published method instead, on every exposure; it needs a GPU. '--weights .001 .0001 .001 .01' is its
@@ -31,6 +31,7 @@ def main():
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("scan", nargs="?", default="cont360", choices=["cont360", "seq8x45", "static"])
+    p.add_argument("--row", type=int, default=data.ROW, choices=range(28, 41))
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path, default=Path("runs/motion.json"))
     p.add_argument("--rival", action="store_true")
@@ -41,12 +42,12 @@ def main():
         p.error("--weights takes three or four numbers")
     torch.set_num_threads(3)
     start = time.time()
-    rays, angles, ref = data.load(a.scan)
+    rays, angles, ref = data.load(a.scan, a.row)
     if a.rival:
         images, psnr, flow, switch = rival.fit(rays, angles, lambda x: score.score(x, ref)["psnr"], a.epochs,
                                                weights=a.weights[:3], raised=(a.weights[3:] or [None])[0], seed=a.seed)
-        return save(a.out, dict(scan=a.scan, seed=a.seed, epochs=a.epochs, weights=a.weights, raised_after_epoch=switch,
-                                rival=score.score(images, ref),
+        return save(a.out, dict(scan=a.scan, row=a.row, seed=a.seed, epochs=a.epochs, weights=a.weights,
+                                raised_after_epoch=switch, rival=score.score(images, ref),
                                 best_psnr=max(psnr), psnr_every_100_epochs=psnr, seconds=round(time.time() - start)),
                     frames=images, reference=ref, flow_error=flow)
     train, choose, final = data.split(len(rays))
@@ -62,7 +63,8 @@ def main():
     m, ray_err = model.fit(rays, angles, train, final, s, part, shift, seed=a.seed)
     images = model.frames(m, len(ref))
     path = m.path(torch.linspace(0, 1, len(ref))).detach().numpy()
-    save(a.out, dict(scan=a.scan, seed=a.seed, motion_found=bool(moving), shift_px=[int(v) for v in shift],
+    save(a.out, dict(scan=a.scan, row=a.row, seed=a.seed, motion_found=bool(moving),
+                     shift_px=[int(v) for v in shift],
                      choosing_error=dict(no_motion=err_still, search=err),
                      held_out_error=dict(no_motion=no_motion_err, search=pixel_err, gaussians=ray_err),
                      ours=score.score(images, ref),
