@@ -2,7 +2,7 @@
 
 The shape and path come from one turn, with no earlier turn to compare.
 
-This is the claim to test; no gate is registered yet. The bars below are accepted by the owner as starting points and
+This is the claim to test; M1 is registered, not yet decided. The other bars are accepted by the owner as starting points and
 confirmed after each dry run. Diagram: [design.html](design.html).
 
 ## Components
@@ -102,7 +102,7 @@ The 2D STEMPO scans are development data. The 2D one-turn scan is exactly row 36
 
 | Gate | Question | Data | Proposed bar | Why it can fail |
 |---|---|---|---|---|
-| M1 one turn | Do we beat the published method, run by us? | Rows 30, 33 and 39 of the 3D one-turn scan, same scoring for both; dry run done on rows 35 to 37 | 3 dB or more ahead, mean of the three rows (set by the owner); still control reports no motion. Their score is the best during training, of whichever of their versions scores highest. Our copy must match the paper's plain version within 1 dB on both 2D scans (it does, above); if not, INVALID, not FAIL | their method may do better in our scoring |
+| M1 one turn | Do we beat the published method, run by us? | Rows 30, 33 and 39 of the 3D one-turn scan, same scoring for both; dry run done on rows 35 to 37, [registered](gates/m1/registration.md) | 3 dB or more ahead, mean of the three rows (set by the owner); still control reports no motion. Their score is the best during training, of whichever of their versions scores highest. Our copy must match the paper's plain version within 1 dB on both 2D scans (it does, above); if not, INVALID, not FAIL | their method may do better in our scoring |
 | M2 3D | Does it hold in 3D? | Whole 3D one-turn scan (same motion as the 2D one); reference from the 3D still scan moved by the motor record | path within 1 px over the middle 80%; ray error within 1.25 times the still scan's | no 3D fit has been run |
 | M3 hard motion | Two parts, turning, changing speed? | Simulated scans with noise copied from real ones | every part's path within 1 px in 8 of 10 scenes | the search only tries one straight path |
 | M4 trust | Does it say so when it cannot see the motion? | Still objects and motion along the rays | no false motion in 20 simulated still scans and the real one; bad paths flagged in 9 of 10 | the ends of the scan are weakly seen today |

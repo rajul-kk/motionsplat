@@ -1,0 +1,13 @@
+{
+ "motion/__init__.py": "3931ea343620925301b30cd731c3543df800934d2114c7790ded2e2fb855a7e8",
+ "motion/__main__.py": "1945bf21b2fa8ee661e4505cf330bca3ee7f25f374ae9bc537dc93011c02f262",
+ "motion/data.py": "da85d25ff354e52067a6976bfeb30dfe7a5b93555621f19fc1607f96a2d817d0",
+ "motion/geometry.py": "034ed744885cafaddc7c90035304967f7548ca4aa2d024f01f649e99cc280c9f",
+ "motion/model.py": "21101370d24d440f8c06e6ec2c2581fe8c5b58fb2bb6bcf9412c3b63ba969b10",
+ "motion/rival.py": "a5d98eb63e5ecb979325cc143eef999806f941c3f8511d58980146c62b8037e9",
+ "motion/score.py": "0d8b1685bed36a0f6ef03110339e362c97673d457d44d60c7ccd45d0b1495e1c",
+ "motion/search.py": "58a3f049d0f8ae7b481c29261badc0b6c656b6d85764bdcbe46bf992c1df36ac",
+ "data/stempo/gt.mat": "96445a7efb5c5141a062e5c0392f45dc731a9abc02f319d54b68ba8754b275b1",
+ "data/stempo/stempo_cont360_3d_b32.mat": "49107bc5ea982b3975482693c191b011e787cacc9ceb09b233c7c471efb50659",
+ "data/stempo/stempo_static_3d_b32.mat": "f9281df7d359124acbbaeb6ad45460f5b944221166bcb9b1ba1720fe092c283a"
+}
