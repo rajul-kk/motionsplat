@@ -8,10 +8,18 @@ from .geometry import CENTRE, N, detector
 KNOTS = 6
 
 
+def along(points, time):
+    """Position at times in [0, 1] on the line through evenly spaced points."""
+    s = time * (len(points) - 1)
+    i = s.floor().long().clamp(0, len(points) - 2)
+    w = (s - i)[:, None]
+    return points[i] * (1 - w) + points[i + 1] * w
+
+
 class Scene(torch.nn.Module):
     """Gaussians drawn from the still and moving start images; the moving ones share one path."""
 
-    def __init__(self, still, moving, shift, k, seed):
+    def __init__(self, still, moving, start_path, k, seed):
         super().__init__()
         rng = np.random.default_rng(seed)
         mass = np.r_[still.ravel(), moving.ravel()].clip(0)
@@ -22,14 +30,12 @@ class Scene(torch.nn.Module):
         self.xy = p(np.c_[i % N, i // N] - CENTRE + rng.uniform(-.5, .5, (k, 2)))
         self.raw_amp = p(np.full(k, np.log(np.expm1(mass.sum() / k / (2 * np.pi * .8)))))
         self.log_width = p(np.full(k, -.1))
-        self.knots = p(np.linspace(-.5, .5, KNOTS)[:, None] * np.array(shift))
+        self.start_path = torch.tensor(start_path, dtype=torch.float32)
+        self.knots = p(np.zeros((KNOTS, 2)))  # correction to the start path
 
     def path(self, time):
         """Offset of the moving part at times in [0, 1]."""
-        s = time * (KNOTS - 1)
-        i = s.floor().long().clamp(0, KNOTS - 2)
-        w = (s - i)[:, None]
-        return self.knots[i] * (1 - w) + self.knots[i + 1] * w
+        return along(self.start_path, time) + along(self.knots, time)
 
     def at(self, time):
         return self.xy + self.moves[None, :, None] * self.path(time)[:, None]
@@ -52,15 +58,16 @@ class Scene(torch.nn.Module):
         return torch.zeros(len(time) * N).index_add(0, index.ravel(), w.ravel()).view(-1, N)
 
 
-def fit(rays, angles, train, test, still, moving, shift, k=1600, steps=400, batch=30, smooth=.012, seed=0):
+def fit(rays, angles, train, test, still, moving, start_path, k=1600, steps=800, batch=30, smooth=.004, seed=0):
     """Fit the scene; returns it with its error on the test exposures."""
     torch.manual_seed(seed)
     rng, n = np.random.default_rng(seed + 1), len(angles)
     y, t = torch.tensor(rays), torch.linspace(0, 1, n)
     cos, sin = (torch.tensor(f(angles), dtype=torch.float32) for f in (np.cos, np.sin))
-    m = Scene(still, moving, shift, k, seed)
+    m = Scene(still, moving, start_path, k, seed)
     rates = {.02: [m.xy, m.raw_amp], .008: [m.log_width], .05: [m.knots]}
     opt = torch.optim.Adam([{"params": p, "lr": lr} for lr, p in rates.items()])
+    slow = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: .525 + .475 * np.cos(np.pi * i / steps))  # 1 down to .05
     for _ in range(steps):
         j = torch.tensor(rng.choice(train, batch, replace=False))
         x = m.image(t[rng.integers(n)][None])
@@ -69,6 +76,7 @@ def fit(rays, angles, train, test, still, moving, shift, k=1600, steps=400, batc
         opt.zero_grad()
         loss.backward()
         opt.step()
+        slow.step()
     with torch.no_grad():
         err = (m.rays(t[test], cos[test], sin[test]) - y[test]).norm() / y[test].norm()
     return m, float(err)

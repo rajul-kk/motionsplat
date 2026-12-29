@@ -51,23 +51,26 @@ def main():
                                 best_psnr=max(psnr), psnr_every_100_epochs=psnr, seconds=round(time.time() - start)),
                     frames=images, reference=ref, flow_error=flow)
     train, choose, final = data.split(len(rays))
-    shift, err, err_still = search.search(rays, angles, train, choose)
+    move, err, err_still = search.search(rays, angles, train, choose)
     moving = err < MIN_GAIN * err_still
     if not moving:
-        shift = (0, 0)
+        move = (0, 0, 0, 1)
     train = np.r_[train, choose]  # the motion is settled, so its exposures can help the final fit
-    pixel_err, s, part = search.fit_motion(shift, rays, angles, train, final, steps=200)
-    no_motion_err = search.fit_motion((0, 0), rays, angles, train, final, steps=200)[0]
+    pixel_err, s, part = search.fit_motion(move, rays, angles, train, final, steps=200)
+    no_motion_err, *no_motion = search.fit_motion((0, 0), rays, angles, train, final, steps=200)
+    simpler = dict(no_motion=sum(no_motion)[None], search=search.frames(move, s, part, len(ref)))
     if not moving:
         s, part = s + part, 0 * part
-    m, ray_err = model.fit(rays, angles, train, final, s, part, shift, seed=a.seed)
+    m, ray_err = model.fit(rays, angles, train, final, s, part, search.path(len(rays), *move), seed=a.seed)
     images = model.frames(m, len(ref))
     path = m.path(torch.linspace(0, 1, len(ref))).detach().numpy()
     save(a.out, dict(scan=a.scan, row=a.row, seed=a.seed, motion_found=bool(moving),
-                     shift_px=[int(v) for v in shift],
+                     shift_px=[round(float(v), 1) for v in move[:2]],
+                     starts_and_stops_at=[round(float(v), 2) for v in move[2:]],
                      choosing_error=dict(no_motion=err_still, search=err),
                      held_out_error=dict(no_motion=no_motion_err, search=pixel_err, gaussians=ray_err),
                      ours=score.score(images, ref),
+                     simpler={k: score.score(np.broadcast_to(v, ref.shape), ref) for k, v in simpler.items()},
                      path_error_px=score.path_error(path, data.motor_path()) if moving else None,
                      path_px=(path - path[0])[[0, 22, 45, 67, 89]].round(1).tolist(),
                      seconds=round(time.time() - start)),

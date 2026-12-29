@@ -37,7 +37,7 @@ def test_both_projectors_match_sums_along_each_ray():
     want = np.stack(want)
 
     pixels = geometry.projector(angles) @ blobs(geometry.X, geometry.Y).ravel()
-    m = model.Scene(np.ones((geometry.N,) * 2), np.zeros((geometry.N,) * 2), (0, 0), 2, 0)
+    m = model.Scene(np.ones((geometry.N,) * 2), np.zeros((geometry.N,) * 2), np.zeros((4, 2)), 2, 0)
     with torch.no_grad():
         m.xy[:], m.log_width[:] = torch.tensor(np.c_[x, y]), np.log(width)
         m.raw_amp[:] = np.log(np.e - 1)
@@ -47,10 +47,35 @@ def test_both_projectors_match_sums_along_each_ray():
         assert np.allclose(got.sum(1), want.sum(1), rtol=.005)
 
 
+def test_gaussians_start_on_the_path_the_search_found():
+    want = search.path(90, 6, 30, .1, .84)
+    got = model.Scene(*phantom(), want, 50, 0).path(torch.linspace(0, 1, 90)).detach().numpy()
+    assert np.allclose(got, want, atol=1e-3)
+
+
 def test_true_motion_beats_wrong_and_no_motion():
     rays, angles = scan((8, 24))
     err = {s: search.error(s, rays, angles, *data.split(90)[:2]) for s in [(8, 24), (-8, -24), (0, 0), (8, 0), (0, 24)]}
     assert min(err, key=err.get) == (8, 24) and err[8, 24] < .5 * err[0, 0]
+
+
+def test_search_finds_when_the_part_starts_and_stops():
+    truth, (still, part), angles = (6, 30, .1, .9), phantom(), np.radians(np.arange(0, 360, 4))
+    path = search.path(90, *truth)
+    best = lambda moves: min((np.linalg.norm(search.path(90, *m) - path), m) for m in moves)
+    assert np.allclose(search.start_and_stop(best, 8, 40)[1], truth, atol=(1, 1, .012, .012))
+    rays = geometry.projector(angles) @ still.ravel() + geometry.projector(angles, *path.T) @ part.ravel()
+    err = [search.error(m, rays.astype("f4").reshape(90, -1), angles, *data.split(90)[:2]) for m in (truth, (6, 30))]
+    assert err[0] < .5 * err[1]
+
+
+def test_pixel_frames_cast_the_shadows_the_search_fitted():
+    angles, (still, part) = np.radians(np.arange(0, 360, 20)), phantom()
+    t = np.linspace(-.5, .5, len(angles))
+    want = geometry.projector(angles) @ still.ravel() + geometry.projector(angles, 9 * t, 21 * t) @ part.ravel()
+    images = search.frames((9, 21), still, part, len(angles))
+    got = np.concatenate([geometry.projector(angles[i:i + 1]) @ x.ravel() for i, x in enumerate(images)])
+    assert np.linalg.norm(got - want) < .03 * np.linalg.norm(want)
 
 
 def test_still_object_gains_nothing_from_motion():
@@ -105,7 +130,8 @@ def test_scoring_exposures_reach_neither_the_fit_nor_the_choice():
     train = np.r_[groups[0], groups[1]]
     clean, dirty = ([search.error((8, 24), r, angles, *groups[:2]),
                      *search.fit_motion((8, 24), r, angles, train, groups[2], 5)[1:],
-                     model.frames(model.fit(r, angles, train, groups[2], *phantom(), (8, 24), k=50, steps=3)[0], 2)]
+                     model.frames(model.fit(r, angles, train, groups[2], *phantom(), search.path(90, 8, 24), k=50,
+                                            steps=3)[0], 2)]
                     for r in (rays, spoilt))
     assert all(np.array_equal(a, b) for a, b in zip(clean, dirty))
 
