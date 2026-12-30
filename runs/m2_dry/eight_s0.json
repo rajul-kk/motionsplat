@@ -1,0 +1,19 @@
+{
+ "scan": "seq8x45",
+ "seed": 0,
+ "motion_found": true,
+ "move": [
+  -0.12,
+  -44.88,
+  0.02,
+  0.89
+ ],
+ "held_out_error": 0.030386528000235558,
+ "held_out_error_row_by_row": 0.039846427738666534,
+ "seconds": 2276,
+ "path_error_px": {
+  "middle": 0.28033625271497953,
+  "whole": 0.3181322093392427
+ },
+ "axis_error_px": 0.04472823502507466
+}

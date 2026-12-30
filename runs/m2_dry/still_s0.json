@@ -1,0 +1,14 @@
+{
+ "scan": "static",
+ "seed": 0,
+ "motion_found": false,
+ "move": [
+  0.0,
+  0.0,
+  0.0,
+  1.0
+ ],
+ "held_out_error": 0.02239692583680153,
+ "held_out_error_row_by_row": 0.03171417862176895,
+ "seconds": 7387
+}
