@@ -3,7 +3,8 @@
 Recovers the shape and the path of a part that moves while an object is being X-rayed, from a single turn.
 
 One rigid part in one 2D slice works: 23.3 dB from one turn, and a path within 0.3 pixels (0.36 mm) of the motor record
-over the middle 80% of the scan, ignoring any constant offset. 3D and several parts are not built. No gate has been run.
+over the middle 80% of the scan, ignoring any constant offset. 3D is started (`motion/cone.py`),
+but not yet part of the command below; several parts are not built. No gate has been run.
 
 ```
 pip install -r requirements.txt

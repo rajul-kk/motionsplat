@@ -15,7 +15,8 @@ confirmed after each dry run. Diagram: [design.html](design.html).
 | Refine | `motion/model.py`: Gaussians and a free path | built |
 | Rival | `motion/rival.py`: the published method we compare with, rebuilt from the paper | built |
 | Score | `motion/score.py`: picture and path scores; the ray error comes from the search and the fit | built |
-| Scale | 3D cone beam, several parts, turning parts | planned |
+| 3D | `motion/cone.py`: 3D Gaussians, cone beam and a path in space; not on the command line yet | started |
+| Scale | several parts, turning parts | planned |
 | Trust | error bars, refusal when the motion is not visible | planned |
 | Product | one command, mesh per part, time slider, report | planned |
 
@@ -103,16 +104,11 @@ The 2D STEMPO scans are development data. The 2D one-turn scan is exactly row 36
 | Gate | Question | Data | Proposed bar | Why it can fail |
 |---|---|---|---|---|
 | M1 one turn | Do we beat the published method, run by us? | Rows 30, 33 and 39 of the 3D one-turn scan, same scoring for both; dry run done on rows 35 to 37, [registered](gates/m1/registration.md) | 3 dB or more ahead, mean of the three rows (set by the owner); still control reports no motion. Their score is the best during training, of whichever of their versions scores highest. Our copy must match the paper's plain version within 1 dB on both 2D scans (it does, above); if not, INVALID, not FAIL | their method may do better in our scoring |
-| M2 3D | Does it hold in 3D? | Whole 3D one-turn scan (same motion as the 2D one); reference from the 3D still scan moved by the motor record | path within 1 px over the middle 80%; ray error within 1.25 times the still scan's | no 3D fit has been run |
+| M2 3D | Does it hold in 3D? | Rows 27 to 73 of the 3D one-turn scan (same motion as the 2D one; in the other rows the object is wider than the detector); reference from the 3D still scan moved by the motor record | path within 1 px over the middle 80%; ray error within 1.25 times the still scan's | movement along the turning axis may be invisible (below) |
 | M3 hard motion | Two parts, turning, changing speed? | Simulated scans with noise copied from real ones | every part's path within 1 px in 8 of 10 scenes | the search only tries one straight path |
 | M4 trust | Does it say so when it cannot see the motion? | Still objects and motion along the rays | no false motion in 20 simulated still scans and the real one; bad paths flagged in 9 of 10 | the ends of the scan are weakly seen today |
 
 A failed gate is recorded, not rerun.
-
-Lints checked: like is compared with like, same rays and same scoring (A4); units and geometry are fixed once
-and tested (A3, A23); logic sits in the packages (A6, A7, A8); cost is measured again at scale (A10); downloads fail
-loudly (A13); Kaggle proves parity first (A18); numbers here come
-from `runs/` (A25, A37); gated files are loaded before registration (A26); noise uses the bar's own average (A31).
 
 ## Route to a finished product
 
@@ -135,6 +131,12 @@ Steps are released by M1, then M2, then M3 and M4, then the owner.
 ## Known limits
 - Ten scoring exposures are few, so one can dominate.
 - The start and stop search and the fit settings were chosen on row 36 of the one motion we have. M3 tests other motions.
-- The time and memory of the 3D moving-part fit are not measured; that is the first job of M2's dry run, and decides
-  whether it needs Kaggle. The published method does: 7 to 10 hours a scan on a T4 GPU.
+- The 3D fit has been tried once on a moving object: rows 27 to 42 of the eight-turn scan, one seed, 14,000 Gaussians and
+  900 steps, starting from each row's own images and the motion found on row 36. The ray error on the scoring exposures
+  (rows 28 to 40) is 0.034 against 0.042 for the start images, but the picture score is the same (22.6 dB, mean of seven rows).
+- In that trial the path drifted 1.5 px along the turning axis, where the motor does not move. The object hardly changes
+  from row to row there, so these rows cannot show such a movement.
+- That trial took 10 minutes and at most 1.5 GB on this computer. All 47 usable rows need about three times the Gaussians;
+  their time and memory are not measured, and decide whether M2 needs Kaggle. The published method does: 7 to 10 hours
+  a scan on a T4 GPU.
 - The scans (STEMPO, Zenodo 8239013) are CC-BY 4.0.
