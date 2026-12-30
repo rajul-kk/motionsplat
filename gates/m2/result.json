@@ -1,0 +1,52 @@
+{
+ "verdict": "PASS",
+ "checks": {
+  "ray_error": true,
+  "path_in_slice": true,
+  "path_along_axis": true,
+  "still_object_stays_still": true
+ },
+ "ray_error_ratio": 1.1419547882406096,
+ "path_in_slice_px": 0.29817468462304464,
+ "path_along_axis_px": 0.12807931093408517,
+ "limits": {
+  "ray_error_ratio": 1.25,
+  "path_in_slice_px": 1,
+  "path_along_axis_px": 0.15
+ },
+ "runs": {
+  "one_turn": {
+   "scan": "cont360",
+   "seed": 3,
+   "motion_found": true,
+   "move": [
+    0.0,
+    -47.84,
+    0.0,
+    0.92
+   ],
+   "held_out_error": 0.025290710851550102,
+   "held_out_error_row_by_row": 0.03255220130085945,
+   "seconds": 2958,
+   "path_error_px": {
+    "middle": 0.29817468462304464,
+    "whole": 0.64978717877034
+   },
+   "axis_error_px": 0.12807931093408517
+  },
+  "still": {
+   "scan": "static",
+   "seed": 3,
+   "motion_found": false,
+   "move": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "held_out_error": 0.022146858274936676,
+   "held_out_error_row_by_row": 0.03171417862176895,
+   "seconds": 1517
+  }
+ }
+}
