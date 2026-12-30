@@ -2,9 +2,9 @@
 
 Recovers the shape and the path of a part that moves while an object is being X-rayed, from a single turn.
 
-One rigid part in one 2D slice works: 23.3 dB from one turn, and a path within 0.3 pixels (0.36 mm) of the motor record
-over the middle 80% of the scan, ignoring any constant offset. 3D is started (`motion/cone.py`),
-but not yet part of the command below; several parts are not built. No gate has been run.
+The command below handles one rigid part in one 2D slice. On the scan it was developed on, it scores 23.3 dB from one
+turn, with a path within 0.3 pixels (0.36 mm) of the motor record over the middle 80% of the scan, ignoring any constant
+offset. `motion/cone.py` fits many slices at once in 3D; it is used from Python only.
 
 ```
 pip install -r requirements.txt
@@ -17,5 +17,3 @@ python -m motion static --out runs/motion_static_s0.json
 `kaggle_job.py` packs it as a Kaggle job. On one turn it reaches 15.9 dB at best; on eight turns 24.4 dB, against our 23.0.
 
 The scans (about 160 MB with the 3D files) come from STEMPO, Zenodo 8239013 (CC-BY 4.0); each is downloaded when first used.
-
-Design, results so far and planned gates: [DESIGN.md](DESIGN.md).
