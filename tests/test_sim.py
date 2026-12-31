@@ -74,7 +74,7 @@ def test_noise_has_the_measured_size_and_kinds():
     assert flicker.std() == pytest.approx((sim.FLICKER ** 2 + (own ** 2).mean() / N) ** .5, rel=.1)
 
 
-@pytest.mark.parametrize("kind", [{}, dict(parts=1, turning=False, uneven=False), dict(parts=3)])
+@pytest.mark.parametrize("kind", [{}, dict(parts=1, turning=False, uneven=False), dict(parts=3), dict(bent=True)])
 def test_scenes_never_touch_and_move_as_asked(kind):
     parts, turning, uneven = kind.get("parts", 2), kind.get("turning", True), kind.get("uneven", True)
     for seed in range(5):
@@ -92,6 +92,10 @@ def test_scenes_never_touch_and_move_as_asked(kind):
         assert (np.linalg.norm(move.sum(1), axis=1) > 12).all() and (turn > .3).all() == turning
         steady = [np.ptp(v[15:-15]) < 1e-9 for v in speed]
         assert not any(steady) if uneven else all(steady)
+        middle = poses[1:, :, :2] - poses[1:, :1, :2]
+        x, y = (move.sum(1) / np.linalg.norm(move.sum(1), axis=1)[:, None]).T[:, :, None]
+        bow = abs(middle[..., 1] * x - middle[..., 0] * y).max(1) / np.linalg.norm(move.sum(1), axis=1)
+        assert (bow > .09).all() if kind.get("bent") else (bow < 1e-9).all()
 
 
 def test_a_seed_always_gives_the_same_scan():

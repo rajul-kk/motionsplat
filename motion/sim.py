@@ -86,7 +86,7 @@ def block(rng, part, x=0., y=0.):
     return [body, cut], np.hypot(a, b) if box else max(a, b)
 
 
-def scene(rng, n=90, parts=2, turning=True, uneven=True):
+def scene(rng, n=90, parts=2, turning=True, uneven=True, bent=False):
     """Shapes, and the pose (x, y, turn) of every part at n exposures; part 0 is still, and nothing ever touches."""
     t, wall = np.linspace(0, 1, n), rng.uniform(29, 32)
     inner = wall - rng.uniform(1, 2.5)
@@ -99,7 +99,9 @@ def scene(rng, n=90, parts=2, turning=True, uneven=True):
         part, (here, there) = len(poses), rng.uniform(-24, 24, (2, 2))
         done = progress(t, rng.uniform(0, .16), rng.uniform(.84, 1), rng.uniform(-.7, .7) if uneven else 0)[:, None]
         turn = rng.choice([-1, 1]) * rng.uniform(np.pi / 9, np.pi / 2) if turning else 0
-        pose = np.c_[here + done * (there - here), turn * done] if part else np.zeros((n, 3))
+        bow = rng.choice([-1, 1]) * rng.uniform(.1, .25) if bent else 0  # height of the arc, as a share of its length
+        arc = here + done * (there - here) + 4 * bow * done * (1 - done) * (there - here)[::-1] * [-1, 1]
+        pose = np.c_[arc, turn * done] if part else np.zeros((n, 3))
         new, radius = block(rng, part, *(() if part else here))
         track = pose[:, :2] if part else here[None]
         apart = all(np.linalg.norm(track - other, axis=1).min() > radius + r + 1 for other, r in tracks)
