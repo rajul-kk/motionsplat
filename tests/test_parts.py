@@ -61,6 +61,13 @@ def test_hidden_directions_do_not_reach_the_images():
     assert not np.allclose(parts.solve(a, y, 3000, 0), x, atol=.1)
 
 
+def test_rough_search_finds_both_moves_of_a_scene():
+    rays, angles, _, poses = sim.scan(32, parts=2)
+    found = parts.rough(rays, angles, FIT, CHOOSE, most=2)
+    want = sorted((q[-1] - q[0])[:2].tolist() for q in poses[1:])
+    assert np.linalg.norm(np.subtract(found, want), axis=1).max() < 6
+
+
 def test_refining_settles_speed_direction_and_turn():
     truth = track(-6, 8, 12, -16, 1., .5)
     rays, *_ = scan(truth)
@@ -93,6 +100,12 @@ def test_search_tells_apart_parts_that_move_alike_and_never_sees_the_scoring_exp
 
 def test_still_object_has_no_moving_parts():
     assert parts.search(scan(track(5, 3, 0, 0))[0], ANGLES, FIT, CHOOSE, reach=16) == []
+
+
+def test_specks_of_noise_do_not_become_dozens_of_parts():
+    rng = np.random.default_rng(21)
+    rays = sim.noisy(sim.readings(*sim.scene(rng, parts=0), ANGLES), rng)
+    assert 0 < len(parts.pieces(rays, ANGLES, FIT, [], [(30, 2)])) <= 6
 
 
 def test_a_part_that_adds_nothing_is_dropped():

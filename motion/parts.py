@@ -105,10 +105,24 @@ def rough(rays, angles, train, test, parts=(), most=4, reach=48, size=2):
             known[move] = split(projector(angles, straight(n, *move), size=size))
         return known[move]
 
-    def error(moves):
+    def solved(moves):
         a_fit, a_test = (hstack(a).tocsr() for a in zip(*fixed, *map(layer, [(0, 0), *moves])))
         x = solve(a_fit, y_fit, 40, .02 * size * y_fit.max())
-        return float(np.linalg.norm(a_test @ x - y_test) / np.linalg.norm(y_test))
+        return a_fit @ x, a_test @ x
+
+    def error(moves):
+        return float(np.linalg.norm(solved(moves)[1] - y_test) / np.linalg.norm(y_test))
+
+    def gains(moves, candidates):
+        """How much of the misfit left by some moves each candidate's own back-projection could explain."""
+        shadow = solved(moves)[0]
+        left, shadow, gain = y_fit - shadow, shadow / np.linalg.norm(shadow), {}
+        for move in candidates:
+            a = layer(move)[0]
+            own = a @ np.maximum(a.T @ left, 0)
+            own -= (own @ shadow) * shadow
+            gain[move] = max(own @ left, 0) / (np.linalg.norm(own) + 1e-9)
+        return gain
 
     def descend(err, moves):
         for step, sweeps in (8, 6), (4, 6), (2, 3):
@@ -116,7 +130,8 @@ def rough(rays, angles, train, test, parts=(), most=4, reach=48, size=2):
                 before = err
                 for i, (x, y) in enumerate(moves):
                     near = [(x + a * step, y + b * step) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
-                    tried = [(error([*moves[:i], m, *moves[i + 1:]]), m) for m in near]
+                    gain = gains([*moves[:i], *moves[i + 1:]], near)
+                    tried = [(error([*moves[:i], m, *moves[i + 1:]]), m) for m in sorted(near, key=gain.get)[-2:]]
                     err, best = min([(err, (x, y)), *tried])
                     moves = [*moves[:i], best, *moves[i + 1:]]
                 if err == before:
@@ -124,13 +139,15 @@ def rough(rays, angles, train, test, parts=(), most=4, reach=48, size=2):
         return err, sorted(moves)
 
     ticks, chains = range(-reach, reach + 1, 8), [[]]
+    on_grid = [(x, y) for x in ticks for y in ticks if x * x + y * y <= reach ** 2]
     while len(chains[0]) < most:
         grown = []
         for moves in chains:
-            on_grid = {(x, y): error([*moves, (x, y)]) for x in ticks for y in ticks if x * x + y * y <= reach ** 2}
-            valleys = [(e, (x, y)) for (x, y), e in on_grid.items()
-                       if all(e <= on_grid.get((x + a, y + b), e) for a in (-8, 0, 8) for b in (-8, 0, 8))]
-            grown += [descend(e, [*moves, m]) for e, m in near_best(valleys)]
+            gain = gains(moves, on_grid)
+            peaks = [(x, y) for x, y in on_grid
+                     if all(gain[x, y] >= gain.get((x + a, y + b), 0) for a in (-8, 0, 8) for b in (-8, 0, 8))]
+            scored = [(error([*moves, m]), m) for m in sorted(peaks, key=gain.get)[-6:]]
+            grown += [descend(e, [*moves, m]) for e, m in near_best(scored)]
         grown = near_best(grown)
         if (0, 0) in grown[0][1]:
             break
@@ -144,8 +161,11 @@ def near_best(scored, most=3):
     return [s for s in scored[:most] if s[0] <= 1.1 * scored[0][0]]
 
 
-def pieces(rays, angles, train, parts, moves, least=.2):
-    """Every separate piece of each new moving layer as a part, leaving out those far lighter than the heaviest."""
+def pieces(rays, angles, train, parts, moves, least=.2, most=6):
+    """The heaviest separate pieces of the new moving layers as parts, leaving out those far lighter than the heaviest.
+
+    A layer of nothing but noise falls into dozens of specks, too many to refine together.
+    """
     n, found, middle = len(angles), [], np.linspace(-.5, .5, KNOTS)
     a = hstack([projector(angles, p.poses(n), p.about) for p in parts]
                + [projector(angles, straight(n, *m)) for m in [(0, 0), *moves]]).tocsr()[exposures(train)]
@@ -160,6 +180,7 @@ def pieces(rays, angles, train, parts, moves, least=.2):
             numbers = np.r_[middle * np.hypot(x, y), 20 * np.arctan2(y, x), np.zeros(KNOTS)]
             found.append((weight.sum(), Part(pixels, about, numbers)))
     heaviest = max([w for w, _ in found] + [i.sum() for i in images[:len(parts)]], default=0)
+    found = sorted(found, key=lambda f: -f[0])[:most]
     return [part for weight, part in found if weight > least * heaviest]
 
 
@@ -171,7 +192,7 @@ def refine(rays, angles, train, test, parts, steps=16):
     """
     n, m, y, sparsity = len(angles), 2 * KNOTS + 1, rays.ravel().astype(float), .02 * rays[train].max()
     fit, check = exposures(train), exposures(test)
-    cuts, x, best = np.cumsum([N * N] + [len(p.pixels) for p in parts]), None, (np.inf,)
+    cuts, x, best, falls = np.cumsum([N * N] + [len(p.pixels) for p in parts]), None, (np.inf,), []
     bends = np.zeros((2 * (KNOTS - 2), m))  # keeps speed and turning smooth
     bends[:KNOTS - 2, :KNOTS] = bends[KNOTS - 2:, -KNOTS:] = np.diff(np.eye(KNOTS), 2, axis=0)
     steady = np.vstack([np.kron(np.eye(len(parts)), bends), .3 * np.eye(m * len(parts))])
@@ -183,11 +204,13 @@ def refine(rays, angles, train, test, parts, steps=16):
         err, unseen = (float(np.linalg.norm(off[k]) / np.linalg.norm(y[k])) for k in (fit, check))
         if err < best[0]:
             best = err, unseen, parts, x
-        if step == steps or not parts:
+        falls.append(best[0])
+        if step == steps or not parts or falls[-1] > .99 * falls[max(step - 3, 0)] and step > 2:
             break
         slopes = []
         for p, image in zip(parts, np.split(x, cuts)[1:]):
-            shadow = lambda pose: (projector(angles, pose, p.about, only=p.pixels) @ image).reshape(n, N)
+            lit = image > 0
+            shadow = lambda pose: (projector(angles, pose, p.about, only=p.pixels[lit]) @ image[lit]).reshape(n, N)
             by_pose = np.stack([(shadow(p.poses(n) + d) - shadow(p.poses(n) - d)) / (2 * d.max())
                                 for d in np.diag([.5, .5, .5 / p.radius()])], 2)
             poses = lambda d: line(n, p.numbers + d, p.about, p.radius())
