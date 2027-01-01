@@ -19,3 +19,5 @@ python -m motion static --out runs/motion_static_s0.json
 `kaggle_job.py` packs it as a Kaggle job. On one turn it reaches 15.9 dB at best; on eight turns 24.4 dB, against our 23.0.
 
 The scans (about 160 MB with the 3D files) come from STEMPO, Zenodo 8239013 (CC-BY 4.0); each is downloaded when first used.
+
+Licence: [BSD 3-Clause](LICENSE).
