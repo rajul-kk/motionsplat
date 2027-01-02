@@ -49,7 +49,7 @@ def axis_error(height, edge):
 def main():
     import torch  # here, because every search worker reloads this file
 
-    from . import cone
+    from . import cone, em
 
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("scan", nargs="?", default="cont360", choices=["cont360", "seq8x45", "static"])
@@ -68,7 +68,7 @@ def main():
     volumes, alone = start(rays, angles, train, move)
     if not moving:
         volumes = np.stack([volumes.sum(0), 0 * volumes[1]])
-    m, ray_err = cone.fit(rays, angles, train, final, volumes, np.c_[path, np.zeros(len(path))], seed=a.seed)
+    m, ray_err = em.fit(rays, angles, train, final, volumes, np.c_[path, np.zeros(len(path))], seed=a.seed)
     fitted = m.path(torch.linspace(0, 1, len(rays))).detach().numpy()
     result = dict(scan=a.scan, seed=a.seed, motion_found=bool(moving), move=[round(float(v), 2) for v in move],
                   held_out_error=ray_err,

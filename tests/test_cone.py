@@ -2,7 +2,7 @@
 import numpy as np
 import torch
 
-from motion import cone, data, search
+from motion import cone
 from motion.geometry import CENTRE, N, SOURCE
 
 torch.set_num_threads(4)
@@ -54,25 +54,3 @@ def test_slices_cut_the_moved_gaussians():
     for axis, i in (0, 18), (1, 34), (2, 44):
         got = m.slice(torch.ones(1), axis, i).detach().numpy()
         assert np.allclose(got, want.take(i, axis), atol=1e-4) and got.max() > .1
-
-
-def test_fit_corrects_the_path_without_seeing_the_scoring_exposures():
-    angles, (train, choose, final) = np.radians(np.arange(0, 360, 4)), data.split(90)
-    train, time = np.r_[train, choose], torch.linspace(0, 1, 90)
-    path = np.c_[search.path(90, 4, 18, 0, .9), np.zeros(90)]
-    rng = np.random.default_rng(0)
-    ball = lambda n, r, centre: rng.normal(0, r, (n, 3)) + centre
-    places, moves = np.r_[ball(60, 4, (-12, 0, 0)), ball(40, 3, (12, 0, 4))], np.r_[np.zeros(60), np.ones(40)]
-    truth = scene(places, moves, np.full(100, 1.5), path)
-    with torch.no_grad():
-        rays = truth.pictures(time, *turn(angles)).numpy()
-        parts = [scene(places[moves == k], 0., np.full((moves == k).sum(), 1.5), path) for k in (0, 1)]
-        start = np.stack([[m.slice(time[:1], 0, i).numpy() for i in range(cone.ROWS)] for m in parts])
-    spoilt = rays.copy()
-    spoilt[final] += 5
-    short = np.c_[search.path(90, 2, 12), np.zeros(90)]
-    runs = [cone.fit(r, angles, train, final, start, short, k=400, steps=150) for r in (rays, spoilt)]
-    (m, err), (other, _) = runs
-    assert all(torch.equal(p, q) for p, q in zip(m.parameters(), other.parameters()))
-    off = lambda p: np.linalg.norm((p - p.mean(0)) - (path - path.mean(0)))
-    assert off(m.path(time).detach().numpy()) < .6 * off(short) and err < .1

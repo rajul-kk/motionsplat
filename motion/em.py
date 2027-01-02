@@ -1,4 +1,4 @@
-"""Fit the 3D Gaussians by closed-form steps: every ray pulls each Gaussian it crosses towards itself."""
+"""EM-style fit of the 3D Gaussians, in closed-form steps: every ray pulls each Gaussian it crosses towards itself."""
 from types import SimpleNamespace
 
 import numpy as np

@@ -63,28 +63,3 @@ class Scene(torch.nn.Module):
         cell = torch.arange(len(time))[:, None, None, None] * ROWS + row.clamp(0, ROWS - 1)
         cell = cell * N + column.clamp(0, N - 1)
         return torch.zeros(len(time) * ROWS * N).index_add(0, cell.ravel(), w.ravel()).view(-1, ROWS, N)
-
-
-def fit(rays, angles, train, test, start, start_path, k=40000, steps=900, batch=6, smooth=.004, seed=0):
-    """Fit the scene to rays (exposure, row from FIRST, column); returns it with its error on the test exposures."""
-    rng, n = np.random.default_rng(seed + 1), len(angles)
-    y, t = torch.tensor(rays), torch.linspace(0, 1, n)
-    cos, sin = (torch.tensor(f(angles), dtype=torch.float32) for f in (np.cos, np.sin))
-    m = Scene(start, start_path, k, seed)
-    rates = {.02: [m.xyz, m.raw_amp], .008: [m.log_width], .05: [m.knots]}
-    opt = torch.optim.Adam([{"params": p, "lr": lr} for lr, p in rates.items()])
-    slow = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: .525 + .475 * np.cos(np.pi * i / steps))  # 1 down to .05
-    mean = float(np.clip(start, 0, None).sum()) / np.prod(SHAPE)
-    for _ in range(steps):
-        j, axis = torch.tensor(rng.choice(train, batch, replace=False)), rng.integers(3)
-        x = m.slice(t[rng.integers(n)][None], axis, int(rng.integers(SHAPE[axis])))
-        rough = ((x[1:] - x[:-1]).abs().mean() + (x[:, 1:] - x[:, :-1]).abs().mean()) / mean
-        loss = ((m.pictures(t[j], cos[j], sin[j]) - y[j]) ** 2).mean() / y[train].var() + smooth * rough
-        opt.zero_grad()
-        loss.backward()
-        opt.step()
-        slow.step()
-    with torch.no_grad():
-        got = torch.cat([m.pictures(t[j], cos[j], sin[j]) for j in torch.tensor(test).split(batch)])
-        err = (got - y[test]).norm() / y[test].norm()
-    return m, float(err)
