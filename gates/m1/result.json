@@ -1,0 +1,47 @@
+{
+ "verdict": "PASS",
+ "mean_lead_db": 7.477148691813151,
+ "bar_db": 3,
+ "mean_lead_over_published_17_39_db": 5.816167856852214,
+ "rows": {
+  "30": {
+   "ours": 23.483036041259766,
+   "theirs": 15.712493896484375,
+   "lead": 7.770542144775391,
+   "theirs_at_end": 15.68800163269043,
+   "ours_no_motion": 14.137635231018066,
+   "ours_search": 21.301010131835938,
+   "path_error_px": {
+    "middle": 0.2141024656390268,
+    "whole": 0.43061454956733053
+   },
+   "motion_on_still": false
+  },
+  "33": {
+   "ours": 23.321666717529297,
+   "theirs": 16.181476593017578,
+   "lead": 7.140190124511719,
+   "theirs_at_end": 16.02532958984375,
+   "ours_no_motion": 14.126874923706055,
+   "ours_search": 21.159265518188477,
+   "path_error_px": {
+    "middle": 0.3176557253450674,
+    "whole": 0.549206540228592
+   },
+   "motion_on_still": false
+  },
+  "39": {
+   "ours": 22.813800811767578,
+   "theirs": 15.293087005615234,
+   "lead": 7.520713806152344,
+   "theirs_at_end": 15.170309066772461,
+   "ours_no_motion": 14.03372859954834,
+   "ours_search": 20.377452850341797,
+   "path_error_px": {
+    "middle": 0.20849980012696503,
+    "whole": 0.29851147066820155
+   },
+   "motion_on_still": false
+  }
+ }
+}
